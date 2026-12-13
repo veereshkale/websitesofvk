@@ -1,38 +1,52 @@
-const apikey = `4c311859d8fc331f6224af801c900640`;
+const searchButton = document.getElementById('search');
+const cityInput = document.getElementById('city');
+const weatherInfo = document.getElementById('weather-info');
 
-document.getElementById('search').addEventListener('click', function () {
-    const cityName = document.getElementById('city').value.trim();
+async function getJson(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('Weather service request failed.');
+    return response.json();
+}
 
+searchButton.addEventListener('click', async function () {
+    const cityName = cityInput.value.trim();
     if (!cityName) {
-        alert("Please enter a city name.");
+        weatherInfo.textContent = 'Please enter a city name.';
         return;
     }
 
-    fetch(`https://api.openweathermap.org/data/2.5/weather?q=${cityName}&appid=${apikey}&units=metric`)
-        .then(response => response.json())
-        .then(data => {
-            if (data.cod !== 200) {
-                document.getElementById('weather-info').innerHTML = `City not found. Please try again.`;
-                return;
-            }
+    try {
+        const geocodingUrl = new URL('https://geocoding-api.open-meteo.com/v1/search');
+        geocodingUrl.search = new URLSearchParams({
+            name: cityName,
+            count: '1',
+            language: 'en',
+            format: 'json'
+        }).toString();
+        const locations = await getJson(geocodingUrl);
+        const location = locations.results?.[0];
+        if (!location) {
+            weatherInfo.textContent = 'City not found. Please try again.';
+            return;
+        }
 
-            const weatherIconCode = data.weather[0].icon;
-            const weatherImageUrl = `https://openweathermap.org/img/wn/${weatherIconCode}.png`;
+        const forecastUrl = new URL('https://api.open-meteo.com/v1/forecast');
+        forecastUrl.search = new URLSearchParams({
+            latitude: location.latitude,
+            longitude: location.longitude,
+            current: 'temperature_2m,weather_code',
+            temperature_unit: 'celsius',
+            timezone: 'auto'
+        }).toString();
+        const forecast = await getJson(forecastUrl);
+        const current = forecast.current;
+        if (!current) throw new Error('Current weather is unavailable.');
 
-            document.getElementById('weather-info').innerHTML = `
-                <h2>Weather in ${data.name}</h2>
-                <p>Temperature: ${data.main.temp}°C</p>
-                <p>Condition: ${data.weather[0].description}</p>
-            `;
-
-            const icon = document.getElementById("weather-icon");
-            if (icon) {
-                icon.src = weatherImageUrl;
-                console.log("Image URL set to:", weatherImageUrl);
-            }
-        })
-        .catch(error => {
-            console.log("Error:", error);
-            document.getElementById('weather-info').innerHTML = `An error occurred. Please try again.`;
-        });
+        weatherInfo.innerHTML = `
+            <h2>Weather in ${location.name}</h2>
+            <p>Temperature: ${Math.round(current.temperature_2m)}°C</p>
+        `;
+    } catch (error) {
+        weatherInfo.textContent = 'An error occurred. Please try again.';
+    }
 });
